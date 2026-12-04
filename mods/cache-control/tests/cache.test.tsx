@@ -119,7 +119,7 @@ test('the band and the pane draw on the terminal and desktop', async ($, on) => 
       plugin: 'cache-control',
       component: 'AbovePrompt',
       surface,
-      props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 100, scroll: { offset: 0, bodyRows: 10 }, view: {} },
+      props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 160, scroll: { offset: 0, bodyRows: 10 }, view: {} },
     })
     expect(await band.find({ type: 'Text', text: /keep going/ })).toBeDefined()
     expect(JSON.stringify(await band.drawn())).toMatch(/[ >]warm[ <]/)
@@ -184,7 +184,7 @@ test('on the API it speaks of dollars, and English by default', async ($, on) =>
   expect(asked[0]).toContain('Send anyway (~$')
 })
 
-const BAND = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 100, scroll: { offset: 0, bodyRows: 10 }, view: {} }
+const BAND = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 160, scroll: { offset: 0, bodyRows: 10 }, view: {} }
 
 test('keep-warm starts and stops from the pane, for this session only', async ($, on) => {
   engine(on, [big(T0 + 2 * 3_600_000 - 2 * 60_000)])
@@ -267,4 +267,20 @@ test('the cache lifetime is detected, or set by hand from the pane', async ($, o
   await pane.press({ key: 'ttl-auto' })
   expect(JSON.stringify(await pane.find({ key: 'ttl-auto' }))).toContain('primary')
   await pane.unmount()
+})
+
+test('a narrow band is one line, and a press on Cache folds it', async ($, on) => {
+  engine(on, [big(T0 + 2 * 3_600_000 - 2 * 60_000)])
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const narrow = { ...BAND, bodyColumns: 70 }
+  const band = await $.ui.mount({ plugin: 'cache-control', component: 'AbovePrompt', surface: 'desktop', props: narrow })
+  let drawn = JSON.stringify(await band.drawn())
+  expect(drawn).not.toContain('keep going')
+  expect(drawn).not.toContain('wrote')
+  expect(await band.find({ type: 'Svg' })).toBeDefined()
+  await band.press({ key: 'fold:cache' })
+  drawn = JSON.stringify(await band.drawn())
+  expect(await band.find({ type: 'Svg' })).toBeUndefined()
+  expect(drawn).toContain('%')
+  await band.unmount()
 })

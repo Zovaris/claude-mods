@@ -20,7 +20,7 @@ const big = (startedAt: number, over: Partial<Sample> = {}): Sample => ({
 const run = (args: string) =>
   ({ command: 'cache', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } }) as const
 const PLAN = [{ kind: 'five_hour', percentUsed: 40, resetsAt: T0 + 3_600_000 }]
-const BAND = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 100, scroll: { offset: 0, bodyRows: 10 }, view: {} }
+const BAND = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 160, scroll: { offset: 0, bodyRows: 10 }, view: {} }
 const usage = (read: number, write: number) => ({
   model: 'claude-opus-5-5',
   input_tokens: 10,
