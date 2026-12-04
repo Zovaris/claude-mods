@@ -144,7 +144,7 @@ const isGroupOn = (g: Group, off: string[]) =>
 export type Scope = 'pc' | 'account'
 const scopeOf = (g: Group, off: string[]): Scope | null =>
   g.connector?.status === 'disabled' ? 'account' : off.includes(`mcp:${g.prefix}`) ? 'pc' : null
-const SCOPE_LABEL: Record<Scope, string> = { pc: 'Off on this computer', account: 'Off everywhere' }
+const SCOPE_LABEL: Record<Scope, string> = { pc: 'Off here', account: 'Off everywhere' }
 
 /**
  * Turns a group on, or off on this computer (`pc`) or everywhere (`account`,
@@ -348,7 +348,7 @@ export const register: Register = on => {
             </Text>
             {!isOn && (
               <Text size="caption" dimColor>
-                {'  '}this computer
+                {'  '}off here
               </Text>
             )}
           </Box>
@@ -427,7 +427,7 @@ export const register: Register = on => {
       const onCount = skillList.filter(sk => !off.includes(skillKey(sk.name))).length
       return (
         <Box key="s:skills" flexDirection="column" marginTop={2}>
-          {sectionHead('skills', 'Skills', `${onCount} of ${skillList.length} on · off on this computer only`)}
+          {sectionHead('skills', 'Skills', `${onCount} of ${skillList.length} on`)}
           {isSectionOpen('skills') && (
             <Box key="sb:skills" flexDirection="column" marginTop={1} rowGap={1}>
               {skillGroups().map(skillGroupRow)}
@@ -465,7 +465,7 @@ export const register: Register = on => {
             </Text>
             {isGroupOn(g, off) && off.includes(t.name) && (
               <Text size="caption" dimColor>
-                {'  '}this computer
+                {'  '}off here
               </Text>
             )}
           </Box>
@@ -567,6 +567,8 @@ export const register: Register = on => {
     const connectors = gs.filter(g => g.section === 'connector')
     const onConnectors = connectors.filter(g => isGroupOn(g, off)).length
     const blockedTools = off.filter(x => !x.startsWith('mcp:') && !x.startsWith('skill:')).length
+    const offHere = gs.filter(g => scopeOf(g, off) === 'pc').length
+    const offEverywhere = gs.filter(g => scopeOf(g, off) === 'account').length
     const totalTools = gs.reduce((a, g) => a + (isGroupOn(g, off) ? g.tools.filter(t => !off.includes(t.name)).length : 0), 0)
 
     return (
@@ -577,10 +579,14 @@ export const register: Register = on => {
               {onConnectors} of {connectors.length} connectors on
             </Text>
             <Text size="caption" dimColor>
-              {totalTools} tools available{blockedTools ? ` · ${plural(blockedTools, 'tool')} blocked` : ''}
-            </Text>
-            <Text size="caption" dimColor>
-              Blocks stay on this computer. Off everywhere switches a connector off in your claude.ai account.
+              {[
+                `${totalTools} tools available`,
+                offHere ? `${offHere} off here` : '',
+                offEverywhere ? `${offEverywhere} off everywhere` : '',
+                blockedTools ? `${plural(blockedTools, 'tool')} blocked` : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </Text>
           </Box>
           <Box gap={1}>
