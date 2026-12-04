@@ -1,10 +1,11 @@
 /**
  * tool-toggle: turn connectors, MCP servers and single tools on and off.
  *
- *   - claude.ai connectors are switched for real (the same switch as
- *     + › Connectors), so their tools leave the model's list
- *   - everything else is blocked at `tool.call`: the model still sees the
- *     tool, but a call to it is denied with a reason
+ *   - every block is kept on this computer only and enforced at `tool.call`:
+ *     the model still sees the tool, but a call to it is denied with a reason
+ *   - a claude.ai connector can also be switched off everywhere (the same
+ *     switch as + › Connectors, kept in the account), so its tools leave the
+ *     model's list on every computer
  *   - skills are blocked three ways: left out of the listing the model reads,
  *     denied at the Skill tool, and their text replaced if one is run by name
  *   - /tools opens the pane; /tools on|off <name> and /tools list from the prompt
@@ -139,11 +140,25 @@ const groupsOf = (all: ToolEntry[], srv: ServerEntry[]): Group[] => {
 const isGroupOn = (g: Group, off: string[]) =>
   !off.includes(`mcp:${g.prefix}`) && (g.connector ? g.connector.status !== 'disabled' : true)
 
-const setGroup = async ($: EngineInterface, g: Group, on: boolean) => {
-  await save($, off => (on ? off.filter(x => x !== `mcp:${g.prefix}`) : [...off, `mcp:${g.prefix}`]))
-  if (!g.connector) return
+/** Where a group is off: `account` for a connector switched off in claude.ai, `pc` for a block kept here. */
+export type Scope = 'pc' | 'account'
+const scopeOf = (g: Group, off: string[]): Scope | null =>
+  g.connector?.status === 'disabled' ? 'account' : off.includes(`mcp:${g.prefix}`) ? 'pc' : null
+const SCOPE_LABEL: Record<Scope, string> = { pc: 'Off on this computer', account: 'Off everywhere' }
 
-  // A connector is switched for real too: its tools leave the model's list.
+/**
+ * Turns a group on, or off on this computer (`pc`) or everywhere (`account`,
+ * connectors only). On clears both.
+ */
+const setGroup = async ($: EngineInterface, g: Group, on: boolean, scope: Scope = 'pc') => {
+  const toAccount = !on && scope === 'account' && g.connector !== undefined
+  await save($, off =>
+    on || toAccount ? off.filter(x => x !== `mcp:${g.prefix}`) : [...off, `mcp:${g.prefix}`],
+  )
+  if (!g.connector) return
+  // The account switch is touched only to go off everywhere, or to come back from that.
+  if (!toAccount && !(on && g.connector.status === 'disabled')) return
+
   const id = g.connector.id ?? g.connector.name
   await update($, pending, p => [...p, g.prefix])
   try {
@@ -152,7 +167,7 @@ const setGroup = async ($: EngineInterface, g: Group, on: boolean) => {
       $.ui.toast(
         on
           ? `Couldn't turn ${g.name} on: use + › Connectors.`
-          : `${g.name} is blocked; to disconnect it fully use + › Connectors.`,
+          : `Couldn't turn ${g.name} off everywhere: use + › Connectors.`,
       )
     }
   } catch {
@@ -184,7 +199,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'tools',
       description: 'Turn connectors, MCP servers and tools on or off',
-      argumentHint: '[on|off <connector|tool>] | list',
+      argumentHint: '[on|off <connector|tool|skill> [--everywhere]] | list',
     })
     const ran = await next(e)
     void refresh($)
@@ -224,7 +239,9 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'tools' }, async ($, e) => {
-    const [verb = '', ...rest] = e.args.trim().split(/\s+/).filter(Boolean)
+    const parts = e.args.trim().split(/\s+/).filter(Boolean)
+    const everywhere = parts.some(x => x === '--everywhere' || x === '--account')
+    const [verb = '', ...rest] = parts.filter(x => x !== '--everywhere' && x !== '--account')
     const word = rest.join(' ')
 
     if (verb === '') {
@@ -240,14 +257,17 @@ export const register: Register = on => {
     if (verb === 'list') {
       const lines = gs
         .filter(g => g.section === 'connector' || g.section === 'local')
-        .map(g => `- ${g.name}: ${isGroupOn(g, off) ? 'on' : 'off'}`)
+        .map(g => {
+          const where = scopeOf(g, off)
+          return `- ${g.name}: ${where ? (where === 'account' ? 'off everywhere' : 'off on this computer') : 'on'}`
+        })
       const loose = off.filter(x => !x.startsWith('mcp:') && !x.startsWith('skill:'))
       const offSkills = off.filter(x => x.startsWith('skill:')).map(x => x.slice(6))
       return {
         text: [
           ...lines,
-          ...(loose.length ? [`Blocked tools: ${loose.join(', ')}`] : []),
-          ...(offSkills.length ? [`Skills off: ${offSkills.join(', ')}`] : []),
+          ...(loose.length ? [`Blocked on this computer: ${loose.join(', ')}`] : []),
+          ...(offSkills.length ? [`Skills off on this computer: ${offSkills.join(', ')}`] : []),
         ].join('\n'),
       }
     }
@@ -259,13 +279,17 @@ export const register: Register = on => {
       const isSkill = (await read($, skills)).some(s => s.name === skillName)
       if (isSkill && (word.startsWith('skill:') || !findGroup(word, gs))) {
         await save($, o => (verb === 'off' ? [...o, skillKey(skillName)] : o.filter(x => x !== skillKey(skillName))))
-        return { text: `Skill ${skillName}: ${verb}` }
+        if (verb === 'on') return { text: `Skill ${skillName}: on` }
+        return { text: `Skill ${skillName}: off on this computer${everywhere ? ' (skills only go off per computer)' : ''}` }
       }
       const g = findGroup(word, gs)
       if (g) {
         if (LOCKED.has(g.prefix)) return { text: `${g.name} can't be turned off: this mod uses it.` }
-        await setGroup($, g, verb === 'on')
-        return { text: `${g.name}: ${verb}` }
+        const scope: Scope = everywhere && g.connector ? 'account' : 'pc'
+        await setGroup($, g, verb === 'on', scope)
+        if (verb === 'on') return { text: `${g.name}: on` }
+        if (scope === 'account') return { text: `${g.name}: off everywhere` }
+        return { text: `${g.name}: off on this computer${everywhere ? ' (only claude.ai connectors go off everywhere)' : ''}` }
       }
       const all = await read($, tools)
       const matches = all.filter(t => t.name === word || shortName(t) === word)
@@ -279,10 +303,10 @@ export const register: Register = on => {
       const name = matches[0]?.name ?? word
       if (LOCKED.has(matches[0]?.server ?? '')) return { text: `${shortName(matches[0] as ToolEntry)} can't be turned off: this mod uses it.` }
       await save($, o => (verb === 'off' ? [...o, name] : o.filter(x => x !== name)))
-      return { text: `${shortName(matches[0] ?? { name, server: null })}: ${verb}` }
+      return { text: `${shortName(matches[0] ?? { name, server: null })}: ${verb === 'off' ? 'off on this computer' : 'on'}` }
     }
 
-    return { text: 'Usage: /tools · /tools list · /tools on <name> · /tools off <name>' }
+    return { text: 'Usage: /tools · /tools list · /tools on <name> · /tools off <name> [--everywhere]' }
   })
 
 
@@ -322,6 +346,11 @@ export const register: Register = on => {
             <Text mono size="footnote" dimColor={!isOn}>
               {label}
             </Text>
+            {!isOn && (
+              <Text size="caption" dimColor>
+                {'  '}this computer
+              </Text>
+            )}
           </Box>
           <Button key={`sk:${s.name}`} plain dimColor label={isOn ? 'Turn off' : 'Turn on'} onPress={() => flipSkill(s.name, !isOn)} />
         </Box>
@@ -398,7 +427,7 @@ export const register: Register = on => {
       const onCount = skillList.filter(sk => !off.includes(skillKey(sk.name))).length
       return (
         <Box key="s:skills" flexDirection="column" marginTop={2}>
-          {sectionHead('skills', 'Skills', `${onCount} of ${skillList.length} on`)}
+          {sectionHead('skills', 'Skills', `${onCount} of ${skillList.length} on · off on this computer only`)}
           {isSectionOpen('skills') && (
             <Box key="sb:skills" flexDirection="column" marginTop={1} rowGap={1}>
               {skillGroups().map(skillGroupRow)}
@@ -434,6 +463,11 @@ export const register: Register = on => {
             <Text mono size="footnote" dimColor={!isOn}>
               {label}
             </Text>
+            {isGroupOn(g, off) && off.includes(t.name) && (
+              <Text size="caption" dimColor>
+                {'  '}this computer
+              </Text>
+            )}
           </Box>
           {!LOCKED.has(g.prefix) && <Button key={`tool:${t.name}`} plain dimColor label={isOn ? 'Block' : 'Allow'} onPress={() => flipTool(g, t)} />}
         </Box>
@@ -447,6 +481,7 @@ export const register: Register = on => {
       const status = g.connector?.status
       const isWarn = status === 'needs_auth' || status === 'failed'
       const blocked = g.tools.filter(t => off.includes(t.name)).length
+      const where = scopeOf(g, off)
       const note = isWarn
         ? status === 'needs_auth'
           ? 'Needs sign-in'
@@ -454,7 +489,7 @@ export const register: Register = on => {
         : busy.includes(g.prefix)
           ? 'Switching…'
           : !isOn
-            ? 'Off'
+            ? SCOPE_LABEL[where ?? 'pc']
             : g.tools.length === 0
               ? 'Connecting…'
               : null
@@ -483,7 +518,16 @@ export const register: Register = on => {
               )}
             </Box>
             {!LOCKED.has(g.prefix) && (
-              <Button key={`srv:${g.prefix}`} label={isOn ? 'Disable' : 'Enable'} onPress={() => void setGroup($, g, !isOn)} />
+              <Box gap={1}>
+                {isOn && g.connector && (
+                  <Button key={`acct:${g.prefix}`} plain dimColor label="Off everywhere" onPress={() => void setGroup($, g, false, 'account')} />
+                )}
+                <Button
+                  key={`srv:${g.prefix}`}
+                  label={isOn ? (g.connector ? 'Off here' : 'Disable') : 'Enable'}
+                  onPress={() => void setGroup($, g, !isOn, 'pc')}
+                />
+              </Box>
             )}
           </Box>
           {isOpen && isOn && (
@@ -534,6 +578,9 @@ export const register: Register = on => {
             </Text>
             <Text size="caption" dimColor>
               {totalTools} tools available{blockedTools ? ` · ${plural(blockedTools, 'tool')} blocked` : ''}
+            </Text>
+            <Text size="caption" dimColor>
+              Blocks stay on this computer. Off everywhere switches a connector off in your claude.ai account.
             </Text>
           </Box>
           <Box gap={1}>
