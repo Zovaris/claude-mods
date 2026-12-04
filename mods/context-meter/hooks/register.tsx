@@ -34,7 +34,7 @@ import {
   usedCategories,
   usedShare,
 } from './context'
-import { chip, slimBar } from './slim'
+import { chip, slimBar, fitOf, THEME_TONE } from './slim'
 
 const PANE = 'context-meter'
 const snapshot = atom({ plugin: 'context-meter', key: 'snapshot' } as const, null, { shape: 'snapshot-2' })
@@ -43,6 +43,8 @@ const open = atom({ plugin: 'context-meter', key: 'open' } as const, ['categorie
 const busy = atom({ plugin: 'context-meter', key: 'busy' } as const, false, { shape: 'busy-1' })
 const auto = atom({ plugin: 'context-meter', key: 'auto' } as const, DEFAULT_AUTO, { shape: 'auto-1' })
 const snooze = atom({ plugin: 'context-meter', key: 'snooze' } as const, 0, { shape: 'snooze-1' })
+// The band folded to its label and number; kept between sessions.
+const mini = atom({ plugin: 'context-meter', key: 'mini' } as const, false, { shape: 'mini-1' })
 
 let home: string | undefined
 let isAsking = false
@@ -155,6 +157,7 @@ export const register: Register = on => {
     home = await $.env.get('HOME').catch(() => undefined)
     const stored = await $.store.get('auto')
     if (stored && typeof stored === 'object') await update($, auto, () => ({ ...DEFAULT_AUTO, ...(stored as Partial<AutoSettings>) }))
+    if ((await $.store.get('mini')) === true) await update($, mini, () => true)
     await $.command
       .register({ name: 'context-meter', description: 'What fills the context window, and a compact button' })
       .catch(err => $.ui.log(`context-meter: command not registered: ${String(err)}`, { to: 'debug' }))
@@ -251,18 +254,30 @@ export const register: Register = on => {
     const a = await read($, auto)
     const line = markOf(s, a)
     const state = contextState(s, line)
+    const fit = fitOf(e.props.bodyColumns, 90, await read($, mini))
+    const fold = () =>
+      void (async () => {
+        const v = !(await read($, mini))
+        await update($, mini, () => v)
+        await $.store.set('mini', v)
+        $.ui.invalidate('ui.render')
+      })()
     return (
       <Box justifyContent="space-between" alignItems="center">
         <Box gap={1} alignItems="center">
-          <Text dimColor>Context</Text>
-          {slimBar($, e, partsOf(s), line, { width: 96, cells: 10, key: 'bar:ctx' })}
-          <Text>{pct(used)}</Text>
-          {chip($, e, state.label, state.tone)}
-          <Text dimColor>
-            {`${fmtTokens(fill.tokens)} of ${fmtTokens(fill.window)}${line !== null ? ` · ${a.threshold !== null ? 'auto-compact' : 'compacts'} at ${pct(line * 100)}` : ''}`}
-          </Text>
+          <Button key="fold:ctx" plain dimColor label="Context" onPress={fold} />
+          {fit !== 'mini' && slimBar($, e, partsOf(s), line, { width: fit === 'full' ? 96 : 48, cells: fit === 'full' ? 10 : 6, key: 'bar:ctx' })}
+          <Text color={fit === 'full' ? undefined : THEME_TONE[state.tone]}>{pct(used)}</Text>
+          {fit === 'full' && chip($, e, state.label, state.tone)}
+          {fit !== 'mini' && (
+            <Text dimColor>
+              {fit === 'full'
+                ? `${fmtTokens(fill.tokens)} of ${fmtTokens(fill.window)}${line !== null ? ` · ${a.threshold !== null ? 'auto-compact' : 'compacts'} at ${pct(line * 100)}` : ''}`
+                : `${fmtTokens(fill.tokens)}/${fmtTokens(fill.window)}`}
+            </Text>
+          )}
         </Box>
-        <Button key="details" plain dimColor label="Details" onPress={() => void openPane($)} />
+        {fit !== 'mini' && <Button key="details" plain dimColor label={fit === 'full' ? 'Details' : '›'} onPress={() => void openPane($)} />}
       </Box>
     )
   })
