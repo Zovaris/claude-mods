@@ -34,7 +34,7 @@ import {
   usedCategories,
   usedShare,
 } from './context'
-import { chip, slimBar, fitOf, isFold, nextFold, THEME_TONE } from './slim'
+import { chip, slimBar, THEME_TONE, hasRoom } from './slim'
 
 const PANE = 'context-meter'
 const snapshot = atom({ plugin: 'context-meter', key: 'snapshot' } as const, null, { shape: 'snapshot-2' })
@@ -43,8 +43,8 @@ const open = atom({ plugin: 'context-meter', key: 'open' } as const, ['categorie
 const busy = atom({ plugin: 'context-meter', key: 'busy' } as const, false, { shape: 'busy-1' })
 const auto = atom({ plugin: 'context-meter', key: 'auto' } as const, DEFAULT_AUTO, { shape: 'auto-1' })
 const snooze = atom({ plugin: 'context-meter', key: 'snooze' } as const, 0, { shape: 'snooze-1' })
-// How folded the band is (a press on its label steps it); kept between sessions.
-const fold = atom({ plugin: 'context-meter', key: 'fold' } as const, 'auto', { shape: 'fold-1' })
+// Output tokens per second of the main loop's last response, timed from its first streamed piece.
+const tps = atom({ plugin: 'context-meter', key: 'tps' } as const, 0, { shape: 'tps-1' })
 
 let home: string | undefined
 let isAsking = false
@@ -157,8 +157,6 @@ export const register: Register = on => {
     home = await $.env.get('HOME').catch(() => undefined)
     const stored = await $.store.get('auto')
     if (stored && typeof stored === 'object') await update($, auto, () => ({ ...DEFAULT_AUTO, ...(stored as Partial<AutoSettings>) }))
-    const storedFold = await $.store.get('fold')
-    if (isFold(storedFold)) await update($, fold, () => storedFold)
     await $.command
       .register({ name: 'context-meter', description: 'What fills the context window, and a compact button' })
       .catch(err => $.ui.log(`context-meter: command not registered: ${String(err)}`, { to: 'debug' }))
@@ -182,9 +180,26 @@ export const register: Register = on => {
   })
 
   on('turn.step', async function* ($, e, next) {
-    const r = yield* next(e)
-    if (e.agentId) return r
+    if (e.agentId) return yield* next(e)
+    // Timed by hand around the stream: from the first piece the model sends to the end.
+    const stream = next(e)
+    let firstAt = 0
+    let r
+    for (;;) {
+      const got = await stream.next()
+      if (got.done) {
+        r = got.value
+        break
+      }
+      if (!firstAt && got.value.kind !== 'engine') firstAt = await $.clock.now()
+      yield got.value
+    }
     const now = await $.clock.now()
+    const out = r.usage?.output_tokens ?? 0
+    if (firstAt && out > 0 && now - firstAt >= 250) {
+      await update($, tps, () => Math.round(out / ((now - firstAt) / 1000)))
+      $.ui.invalidate('ui.render')
+    }
     if (now - lastRefresh >= STEP_EVERY) {
       lastRefresh = now
       void refresh($).catch(() => undefined)
@@ -255,30 +270,17 @@ export const register: Register = on => {
     const a = await read($, auto)
     const line = markOf(s, a)
     const state = contextState(s, line)
-    const fit = fitOf(e.surface, e.props.bodyColumns, 90, await read($, fold))
-    const stepFold = () =>
-      void (async () => {
-        const v = nextFold(await read($, fold))
-        await update($, fold, () => v)
-        await $.store.set('fold', v)
-        $.ui.invalidate('ui.render')
-      })()
+    const speed = await read($, tps)
+    const withBar = hasRoom(e.surface, e.props.bodyColumns, 32)
     return (
       <Box justifyContent="space-between" alignItems="center">
         <Box gap={1} alignItems="center" flexWrap="wrap">
-          <Button key="fold:ctx" plain dimColor label="Context" onPress={stepFold} />
-          {fit !== 'mini' && slimBar($, e, partsOf(s), line, { width: fit === 'full' ? 96 : 48, cells: fit === 'full' ? 10 : 6, key: 'bar:ctx' })}
-          <Text color={fit === 'full' ? undefined : THEME_TONE[state.tone]}>{pct(used)}</Text>
-          {fit === 'full' && chip($, e, state.label, state.tone)}
-          {fit !== 'mini' && (
-            <Text dimColor>
-              {fit === 'full'
-                ? `${fmtTokens(fill.tokens)} of ${fmtTokens(fill.window)}${line !== null ? ` · ${a.threshold !== null ? 'auto-compact' : 'compacts'} at ${pct(line * 100)}` : ''}`
-                : `${fmtTokens(fill.tokens)}/${fmtTokens(fill.window)}`}
-            </Text>
-          )}
+          <Button key="open:ctx" plain dimColor label="Context" onPress={() => void openPane($)} />
+          {withBar && slimBar($, e, partsOf(s), line, { width: 120, cells: 12, key: 'bar:ctx' })}
+          <Text color={THEME_TONE[state.tone]}>{pct(used)}</Text>
+          <Text dimColor>{`${fmtTokens(fill.tokens)}/${fmtTokens(fill.window)} · ${state.label}`}</Text>
+        {speed > 0 && <Text dimColor>{`· ${speed} tok/s`}</Text>}
         </Box>
-        {fit !== 'mini' && <Button key="details" plain dimColor label={fit === 'full' ? 'Details' : '›'} onPress={() => void openPane($)} />}
       </Box>
     )
   })
