@@ -20,6 +20,8 @@ A slim bar split by what fills the window (system prompt, tools, MCP tools, memo
 
 The total and the percentage are the tokens and window of the last API response, so they match what the model was sent; until one is measured they fall back to the local estimate. The categories always come from the estimate. The row refreshes when a response moves the figure, while tools run (at most every two seconds) and at the end of each turn. The mark is rescaled into the window shown.
 
+On a narrow window the row keeps one line: a shorter bar, the percentage in its state color and `used/window`, with `›` for the pane. Press **Context** to fold the row to its number; press again to unfold. The fold is kept between sessions.
+
 ## The pane
 
 `/context-meter`, or **Details** on the row:

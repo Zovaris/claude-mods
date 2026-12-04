@@ -51,9 +51,9 @@ test('the band and the pane draw every window, on the terminal and desktop', asy
       plugin: 'usage-bar',
       component: 'AbovePrompt',
       surface,
-      props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 120, scroll: { offset: 0, bodyRows: 10 }, view: {} },
+      props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 160, scroll: { offset: 0, bodyRows: 10 }, view: {} },
     })
-    expect(await band.find({ type: 'Text', text: /Fable week/ })).toBeDefined()
+    expect(JSON.stringify(await band.drawn())).toContain('Fable week')
     expect(JSON.stringify(await band.drawn())).toContain('under pace')
     if (surface === 'terminal') expect(await band.find({ type: 'Text', text: /┃/ })).toBeDefined()
     else expect(await band.find({ type: 'Svg' })).toBeDefined()
@@ -148,7 +148,7 @@ const BAND = {
   plugin: 'usage-bar',
   component: 'AbovePrompt',
   surface: 'desktop',
-  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 120, scroll: { offset: 0, bodyRows: 10 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 160, scroll: { offset: 0, bodyRows: 10 }, view: {} },
 } as const
 
 const sharedStore = (on: On, kept: Record<string, unknown>, sid: string) => {
@@ -198,4 +198,28 @@ test('a session that reports nothing drops a reading whose reset passed, and pru
   expect(JSON.stringify(await band.drawn())).not.toContain('85%')
   await band.unmount()
   expect(kept['reading:old']).toBeUndefined()
+})
+
+test('a narrow band drops the chips, and a press on a label folds it to the numbers', async ($, on) => {
+  engine(on, [
+    { kind: 'five_hour', percentUsed: 34, resetsAt: new Date(NOW + 2 * 3_600_000).toISOString() },
+    { kind: 'seven_day', percentUsed: 40, resetsAt: new Date(NOW + 5 * 86_400_000).toISOString() },
+  ])
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.command.run({ command: 'limits', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } })
+  const narrow = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 60, scroll: { offset: 0, bodyRows: 10 }, view: {} }
+  const band = await $.ui.mount({ plugin: 'usage-bar', component: 'AbovePrompt', surface: 'desktop', props: narrow })
+  let drawn = JSON.stringify(await band.drawn())
+  expect(drawn).not.toContain('under pace')
+  expect(drawn).toContain('34%')
+  expect(await band.find({ type: 'Svg' })).toBeDefined()
+
+  await band.press({ key: 'fold:five_hour' })
+  drawn = JSON.stringify(await band.drawn())
+  expect(drawn).toContain('34%')
+  expect(await band.find({ type: 'Svg' })).toBeUndefined()
+  expect(await band.find({ key: 'details' })).toBeUndefined()
+  await band.press({ key: 'fold:seven_day' })
+  expect(await band.find({ type: 'Svg' })).toBeDefined()
+  await band.unmount()
 })

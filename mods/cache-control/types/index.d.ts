@@ -24,6 +24,7 @@ declare module 'claude-code' {
       guard: Shaped<boolean>
       apiPrices: Shaped<boolean>
       ttlChoice: Shaped<'auto' | '5m' | '1h'>
+      mini: Shaped<boolean>
     }
   }
 }

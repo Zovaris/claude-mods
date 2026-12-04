@@ -250,3 +250,18 @@ test('turn.step refreshes while tools run, at most once every two seconds', asyn
   await clock.advance(100)
   expect(used.calls).toBe(before + 2)
 })
+
+test('a narrow band keeps the numbers short, and a press on Context folds it', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.command.run({ command: 'context-meter', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } })
+  const band = await $.ui.mount({ plugin: 'context-meter', component: 'AbovePrompt', surface: 'desktop', props: { ...props, bodyColumns: 60 } })
+  let drawn = JSON.stringify(await band.drawn())
+  expect(drawn).toContain('400k/1M')
+  expect(drawn).not.toContain('compacts at')
+  await band.press({ key: 'fold:ctx' })
+  drawn = JSON.stringify(await band.drawn())
+  expect(drawn).not.toContain('400k/1M')
+  expect(await band.find({ type: 'Svg' })).toBeUndefined()
+  await band.unmount()
+})

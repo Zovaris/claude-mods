@@ -31,6 +31,8 @@ The time left changes color as it runs out: plain over half its lifetime, amber 
 | not cached | nothing was cached |
 | no requests | nothing sent yet this session |
 
+On a narrow window the row keeps one line: a shorter bar, the hit rate in its state color and the countdown, with `›` for the pane; the advice line shows only when it asks for something (cooling, cold, a miss). Press **Cache** to fold the row to its numbers; press again to unfold. The fold is kept between sessions.
+
 ## The pane
 
 `/cache`, or **Details** on the row: time left, context size, hit rate, the cost of a cold send, what the cache saved, the last request, and a table of turns.
