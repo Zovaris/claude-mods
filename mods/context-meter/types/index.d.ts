@@ -44,7 +44,7 @@ declare module 'claude-code' {
       busy: Shaped<boolean>
       auto: Shaped<AutoSettings>
       snooze: Shaped<number>
-      mini: Shaped<boolean>
+      fold: Shaped<'auto' | 'compact' | 'mini'>
     }
   }
 }
