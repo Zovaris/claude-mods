@@ -138,17 +138,17 @@ export const register: Register = on => {
     const withBar = hasRoom(e.surface, e.props.bodyColumns, 24 * list.length)
     return (
       <Box justifyContent="space-between" alignItems="center">
-        <Box gap={3} alignItems="center" flexWrap="wrap">
+        <Box columnGap={3} rowGap={0} alignItems="center" flexWrap={e.surface === 'terminal' ? 'wrap' : 'nowrap'}>
           {list.map(w => {
             const p = paceOf(w, now)
             const state = paceState(p)
             return (
-              <Box key={`w:${w.kind}`} gap={1} alignItems="center">
+              <Box key={`w:${w.kind}`} flexShrink={0} gap={1} alignItems="center">
                 <Button key={`open:${w.kind}`} plain dimColor label={labelOf(w.kind)} onPress={() => void openPane($)} />
                 {withBar &&
                   slimBar($, e, [{ share: p.used / 100, tone: state.tone }], p.expected === null ? null : p.expected / 100, {
-                    width: 120,
-                    cells: 12,
+                    width: 80,
+                    cells: 8,
                     key: `bar:${w.kind}`,
                   })}
                 <Text color={THEME_TONE[state.tone]}>{fmtPct(p.used)}</Text>

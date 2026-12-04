@@ -486,7 +486,7 @@ export const register: Register = (on, options) => {
     const note = view.miss
       ? { text: 'missed', tone: 'error' }
       : view.kind === 'cold'
-        ? { text: `cold · next send ${weighs(view)}`, tone: 'error' }
+        ? { text: `cold · next send ${coldShort(view)}`, tone: 'error' }
         : view.kind === 'soon' || heat.isAlert
           ? { text: 'send soon to keep it', tone: 'warning' }
           : view.kind === 'compacted'
@@ -508,7 +508,7 @@ export const register: Register = (on, options) => {
                 { share: last.fresh / total, tone: 'cool' },
               ],
               null,
-              { width: 120, cells: 12, key: 'bar:cache' },
+              { width: 80, cells: 8, key: 'bar:cache' },
             )}
           <Text color={THEME_TONE[state.tone]}>{Math.round(hit * 100)}%</Text>
           {view.leftMs > 0 && (

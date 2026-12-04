@@ -276,7 +276,7 @@ export const register: Register = on => {
       <Box justifyContent="space-between" alignItems="center">
         <Box gap={1} alignItems="center" flexWrap="wrap">
           <Button key="open:ctx" plain dimColor label="Context" onPress={() => void openPane($)} />
-          {withBar && slimBar($, e, partsOf(s), line, { width: 120, cells: 12, key: 'bar:ctx' })}
+          {withBar && slimBar($, e, partsOf(s), line, { width: 80, cells: 8, key: 'bar:ctx' })}
           <Text color={THEME_TONE[state.tone]}>{pct(used)}</Text>
           <Text dimColor>{`${fmtTokens(fill.tokens)}/${fmtTokens(fill.window)} · ${state.label}`}</Text>
         {speed > 0 && <Text dimColor>{`· ${speed} tok/s`}</Text>}
