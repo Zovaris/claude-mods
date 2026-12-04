@@ -27,7 +27,7 @@ Each window your plan reports: `5h`, `Week`, and a model's own week when your pl
 | nearly full | 90% or more |
 | limit reached | 100% |
 
-On a narrow window the row keeps one short line per window: a shorter bar, the percentage in its pace color and the time to reset, with `›` for the pane. Press a window's label (**5h**, **Week**) to fold the row to labels and percentages; press again to unfold. The fold is kept between sessions.
+Press a window's label (**5h**, **Week**) to step the row: full, then compact (a shorter bar, the percentage in its pace color and the time to reset, `›` for the pane), then just labels and percentages, then back. The step is kept between sessions. In the terminal a narrow window goes compact by itself; in the desktop app the row wraps instead.
 
 ## The pane
 

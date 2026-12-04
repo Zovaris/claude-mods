@@ -9,7 +9,7 @@ declare module 'claude-code' {
       windows: Shaped<Window[]>
       readAt: Shaped<number>
       marks: Shaped<Record<string, DayMark>>
-      mini: Shaped<boolean>
+      fold: Shaped<'auto' | 'compact' | 'mini'>
     }
   }
 }
