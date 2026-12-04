@@ -200,7 +200,7 @@ test('a session that reports nothing drops a reading whose reset passed, and pru
   expect(kept['reading:old']).toBeUndefined()
 })
 
-test('a narrow band drops the chips, and a press on a label folds it to the numbers', async ($, on) => {
+test('a narrow terminal goes compact; on desktop a press on a label steps full, compact, numbers', async ($, on) => {
   engine(on, [
     { kind: 'five_hour', percentUsed: 34, resetsAt: new Date(NOW + 2 * 3_600_000).toISOString() },
     { kind: 'seven_day', percentUsed: 40, resetsAt: new Date(NOW + 5 * 86_400_000).toISOString() },
@@ -208,18 +208,22 @@ test('a narrow band drops the chips, and a press on a label folds it to the numb
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.command.run({ command: 'limits', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } })
   const narrow = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 60, scroll: { offset: 0, bodyRows: 10 }, view: {} }
+  const term = await $.ui.mount({ plugin: 'usage-bar', component: 'AbovePrompt', surface: 'terminal', props: narrow })
+  expect(JSON.stringify(await term.drawn())).not.toContain('under pace')
+  await term.unmount()
+
   const band = await $.ui.mount({ plugin: 'usage-bar', component: 'AbovePrompt', surface: 'desktop', props: narrow })
+  expect(JSON.stringify(await band.drawn())).toContain('under pace')
+  await band.press({ key: 'fold:five_hour' })
   let drawn = JSON.stringify(await band.drawn())
   expect(drawn).not.toContain('under pace')
-  expect(drawn).toContain('34%')
   expect(await band.find({ type: 'Svg' })).toBeDefined()
-
   await band.press({ key: 'fold:five_hour' })
   drawn = JSON.stringify(await band.drawn())
   expect(drawn).toContain('34%')
   expect(await band.find({ type: 'Svg' })).toBeUndefined()
   expect(await band.find({ key: 'details' })).toBeUndefined()
   await band.press({ key: 'fold:seven_day' })
-  expect(await band.find({ type: 'Svg' })).toBeDefined()
+  expect(JSON.stringify(await band.drawn())).toContain('under pace')
   await band.unmount()
 })

@@ -269,11 +269,17 @@ test('the cache lifetime is detected, or set by hand from the pane', async ($, o
   await pane.unmount()
 })
 
-test('a narrow band is one line, and a press on Cache folds it', async ($, on) => {
+test('a narrow terminal keeps one line; on desktop a press on Cache steps full, compact, numbers', async ($, on) => {
   engine(on, [big(T0 + 2 * 3_600_000 - 2 * 60_000)])
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const narrow = { ...BAND, bodyColumns: 70 }
+  const term = await $.ui.mount({ plugin: 'cache-control', component: 'AbovePrompt', surface: 'terminal', props: narrow })
+  expect(JSON.stringify(await term.drawn())).not.toContain('keep going')
+  await term.unmount()
+
   const band = await $.ui.mount({ plugin: 'cache-control', component: 'AbovePrompt', surface: 'desktop', props: narrow })
+  expect(JSON.stringify(await band.drawn())).toContain('keep going')
+  await band.press({ key: 'fold:cache' })
   let drawn = JSON.stringify(await band.drawn())
   expect(drawn).not.toContain('keep going')
   expect(drawn).not.toContain('wrote')

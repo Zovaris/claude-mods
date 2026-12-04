@@ -178,8 +178,15 @@ export function chip($: EngineInterface, e: RenderInput, label: string, tone: To
 }
 
 /**
- * How much of a band row shows: `full` everything, `compact` one short line
- * for a narrow column, `mini` the label and its number (the person folded it).
+ * How much of a band row shows: `full` everything, `compact` one short line,
+ * `mini` the label and its number. A press on a row's label steps its fold
+ * (`auto` → `compact` → `mini` → `auto`); under `auto` the terminal goes
+ * compact below `fullAt` columns, and desktop and mobile, whose rows wrap,
+ * stay full.
  */
 export type Fit = 'full' | 'compact' | 'mini'
-export const fitOf = (cols: number, fullAt: number, isMini: boolean): Fit => (isMini ? 'mini' : cols >= fullAt ? 'full' : 'compact')
+export type Fold = 'auto' | 'compact' | 'mini'
+export const isFold = (v: unknown): v is Fold => v === 'auto' || v === 'compact' || v === 'mini'
+export const nextFold = (f: Fold): Fold => (f === 'auto' ? 'compact' : f === 'compact' ? 'mini' : 'auto')
+export const fitOf = (surface: string, cols: number, fullAt: number, fold: Fold): Fit =>
+  fold !== 'auto' ? fold : surface === 'terminal' && cols < fullAt ? 'compact' : 'full'

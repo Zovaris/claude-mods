@@ -34,7 +34,7 @@ import {
   usedCategories,
   usedShare,
 } from './context'
-import { chip, slimBar, fitOf, THEME_TONE } from './slim'
+import { chip, slimBar, fitOf, isFold, nextFold, THEME_TONE } from './slim'
 
 const PANE = 'context-meter'
 const snapshot = atom({ plugin: 'context-meter', key: 'snapshot' } as const, null, { shape: 'snapshot-2' })
@@ -43,8 +43,8 @@ const open = atom({ plugin: 'context-meter', key: 'open' } as const, ['categorie
 const busy = atom({ plugin: 'context-meter', key: 'busy' } as const, false, { shape: 'busy-1' })
 const auto = atom({ plugin: 'context-meter', key: 'auto' } as const, DEFAULT_AUTO, { shape: 'auto-1' })
 const snooze = atom({ plugin: 'context-meter', key: 'snooze' } as const, 0, { shape: 'snooze-1' })
-// The band folded to its label and number; kept between sessions.
-const mini = atom({ plugin: 'context-meter', key: 'mini' } as const, false, { shape: 'mini-1' })
+// How folded the band is (a press on its label steps it); kept between sessions.
+const fold = atom({ plugin: 'context-meter', key: 'fold' } as const, 'auto', { shape: 'fold-1' })
 
 let home: string | undefined
 let isAsking = false
@@ -157,7 +157,8 @@ export const register: Register = on => {
     home = await $.env.get('HOME').catch(() => undefined)
     const stored = await $.store.get('auto')
     if (stored && typeof stored === 'object') await update($, auto, () => ({ ...DEFAULT_AUTO, ...(stored as Partial<AutoSettings>) }))
-    if ((await $.store.get('mini')) === true) await update($, mini, () => true)
+    const storedFold = await $.store.get('fold')
+    if (isFold(storedFold)) await update($, fold, () => storedFold)
     await $.command
       .register({ name: 'context-meter', description: 'What fills the context window, and a compact button' })
       .catch(err => $.ui.log(`context-meter: command not registered: ${String(err)}`, { to: 'debug' }))
@@ -254,18 +255,18 @@ export const register: Register = on => {
     const a = await read($, auto)
     const line = markOf(s, a)
     const state = contextState(s, line)
-    const fit = fitOf(e.props.bodyColumns, 90, await read($, mini))
-    const fold = () =>
+    const fit = fitOf(e.surface, e.props.bodyColumns, 90, await read($, fold))
+    const stepFold = () =>
       void (async () => {
-        const v = !(await read($, mini))
-        await update($, mini, () => v)
-        await $.store.set('mini', v)
+        const v = nextFold(await read($, fold))
+        await update($, fold, () => v)
+        await $.store.set('fold', v)
         $.ui.invalidate('ui.render')
       })()
     return (
       <Box justifyContent="space-between" alignItems="center">
-        <Box gap={1} alignItems="center">
-          <Button key="fold:ctx" plain dimColor label="Context" onPress={fold} />
+        <Box gap={1} alignItems="center" flexWrap="wrap">
+          <Button key="fold:ctx" plain dimColor label="Context" onPress={stepFold} />
           {fit !== 'mini' && slimBar($, e, partsOf(s), line, { width: fit === 'full' ? 96 : 48, cells: fit === 'full' ? 10 : 6, key: 'bar:ctx' })}
           <Text color={fit === 'full' ? undefined : THEME_TONE[state.tone]}>{pct(used)}</Text>
           {fit === 'full' && chip($, e, state.label, state.tone)}

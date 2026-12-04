@@ -14,7 +14,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { DayMark, Window } from '../types'
-import { chip, fitOf, slimBar, THEME_TONE } from './slim'
+import { chip, fitOf, isFold, nextFold, slimBar, THEME_TONE } from './slim'
 import { dayOf, fmtLeft, fmtPct, fmtWhen, hasReset, isWindow, labelOf, mergeReadings, paceOf, paceState, sortWindows, titleOf } from './usage'
 import type { Reading } from './usage'
 
@@ -22,8 +22,8 @@ const PANE = 'usage-bar'
 const windows = atom({ plugin: 'usage-bar', key: 'windows' } as const, [], { shape: 'windows-1' })
 const readAt = atom({ plugin: 'usage-bar', key: 'readAt' } as const, 0, { shape: 'read-1' })
 const marks = atom({ plugin: 'usage-bar', key: 'marks' } as const, {}, { shape: 'marks-1' })
-// The band folded to labels and numbers; kept between sessions.
-const mini = atom({ plugin: 'usage-bar', key: 'mini' } as const, false, { shape: 'mini-1' })
+// How folded the band is (a press on its label steps it); kept between sessions.
+const fold = atom({ plugin: 'usage-bar', key: 'fold' } as const, 'auto', { shape: 'fold-1' })
 
 let ticker: { cancel: () => void } | undefined
 
@@ -90,7 +90,8 @@ export const register: Register = on => {
     const r = await next(e)
     const stored = await $.store.get('marks')
     if (stored && typeof stored === 'object') await update($, marks, () => stored as Record<string, DayMark>)
-    if ((await $.store.get('mini')) === true) await update($, mini, () => true)
+    const storedFold = await $.store.get('fold')
+    if (isFold(storedFold)) await update($, fold, () => storedFold)
     await $.command
       .register({ name: 'limits', description: 'Plan usage limits: each window, its pace and a daily budget' })
       .catch(err => $.ui.log(`usage-bar: /limits not registered: ${String(err)}`, { to: 'debug' }))
@@ -138,12 +139,12 @@ export const register: Register = on => {
     const list = (await read($, windows)).filter(w => !hasReset(w, now))
     if (e.props.hasSurvey || list.length === 0) return next(e)
     const { Box, Text, Button } = $.ui.resolve(e)
-    const fit = fitOf(e.props.bodyColumns, 40 * list.length + 12, await read($, mini))
-    const fold = () =>
+    const fit = fitOf(e.surface, e.props.bodyColumns, 40 * list.length + 12, await read($, fold))
+    const stepFold = () =>
       void (async () => {
-        const v = !(await read($, mini))
-        await update($, mini, () => v)
-        await $.store.set('mini', v)
+        const v = nextFold(await read($, fold))
+        await update($, fold, () => v)
+        await $.store.set('fold', v)
         $.ui.invalidate('ui.render')
       })()
     return (
@@ -154,7 +155,7 @@ export const register: Register = on => {
             const state = paceState(p)
             return (
               <Box key={`w:${w.kind}`} gap={1} alignItems="center">
-                <Button key={`fold:${w.kind}`} plain dimColor label={labelOf(w.kind)} onPress={fold} />
+                <Button key={`fold:${w.kind}`} plain dimColor label={labelOf(w.kind)} onPress={stepFold} />
                 {fit !== 'mini' &&
                   slimBar($, e, [{ share: p.used / 100, tone: state.tone }], p.expected === null ? null : p.expected / 100, {
                     width: fit === 'full' ? 96 : 48,

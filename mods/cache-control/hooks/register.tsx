@@ -41,7 +41,7 @@ import {
 import type { Account, CacheEnv, Ttl, View } from './cache'
 import { emptyTally, langOf, pickLang, STRINGS, tallyOf } from './i18n'
 import type { Lang, Tally, Weight } from './i18n'
-import { chip, slimBar, THEME_TONE, fitOf } from './slim'
+import { chip, slimBar, THEME_TONE, fitOf, isFold, nextFold } from './slim'
 
 const PANE = 'cache-control'
 const KEEP = 300
@@ -63,8 +63,8 @@ const guard = atom({ plugin: 'cache-control', key: 'guard' } as const, true, { s
 const apiPrices = atom({ plugin: 'cache-control', key: 'apiPrices' } as const, true, { shape: 'api-prices-1' })
 let showApi = true
 /** The cache lifetime picked in the pane: auto (detected), or 1h / 5m by hand. */
-// The band folded to its label and numbers; kept between sessions.
-const mini = atom({ plugin: 'cache-control', key: 'mini' } as const, false, { shape: 'mini-1' })
+// How folded the band is (a press on its label steps it); kept between sessions.
+const fold = atom({ plugin: 'cache-control', key: 'fold' } as const, 'auto', { shape: 'fold-1' })
 const ttlChoice = atom({ plugin: 'cache-control', key: 'ttlChoice' } as const, 'auto', { shape: 'ttl-choice-1' })
 
 // Module values: rebuilt by session.start after a reload.
@@ -300,7 +300,8 @@ export const register: Register = (on, options) => {
       disableAll: await $.env.get('DISABLE_PROMPT_CACHING').catch(none),
     }
     await restore($).catch(() => undefined)
-    if ((await $.store.get('mini').catch(() => undefined)) === true) await update($, mini, () => true)
+    const storedFold = await $.store.get('fold').catch(() => undefined)
+    if (isFold(storedFold)) await update($, fold, () => storedFold)
     setting = await readSettingTtl($)
     const language = await $.settings.read({ key: 'language' }).catch(() => undefined)
     settingLang = langOf(typeof language === 'string' ? language : undefined)
@@ -458,12 +459,12 @@ export const register: Register = (on, options) => {
     if (!showBand || e.props.hasSurvey) return next(e)
     const { view, warm, now, ttl } = await snapshot($)
     const { Box, Text, Button } = $.ui.resolve(e)
-    const fit = fitOf(e.props.bodyColumns, 120, await read($, mini))
-    const fold = () =>
+    const fit = fitOf(e.surface, e.props.bodyColumns, 120, await read($, fold))
+    const stepFold = () =>
       void (async () => {
-        const v = !(await read($, mini))
-        await update($, mini, () => v)
-        await $.store.set('mini', v)
+        const v = nextFold(await read($, fold))
+        await update($, fold, () => v)
+        await $.store.set('fold', v)
         $.ui.invalidate('ui.render')
       })()
     const details =
@@ -522,8 +523,8 @@ export const register: Register = (on, options) => {
     return (
       <Box flexDirection="column">
         <Box justifyContent="space-between" alignItems="center">
-          <Box gap={1} alignItems="center">
-            <Button key="fold:cache" plain dimColor label="Cache" onPress={fold} />
+          <Box gap={1} alignItems="center" flexWrap="wrap">
+            <Button key="fold:cache" plain dimColor label="Cache" onPress={stepFold} />
             {fit !== 'mini' &&
               slimBar(
                 $,
