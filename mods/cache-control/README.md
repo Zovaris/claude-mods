@@ -16,7 +16,7 @@ Or from `/mods`, if you have [mod-manager](../../mods/mod-manager). It loads in 
 
 ## The row above the prompt
 
-A slim bar of what the last request read, wrote and sent new; the hit rate; a state; the time left; and what a cold send would cost now.
+Kept light: a short bar of what the last request read, wrote and sent new, the hit rate in the color of its state, the time left, the state in a dim word and, while warm, what a cold send would weigh (`~40×`, or dollars on the API), or a few colored words when the cache asks for something (send soon, cold, missed). Press **Cache** to open the pane, which has the cost of a cold send and the rest. A narrow terminal drops the bar.
 
 The time left changes color as it runs out: plain over half its lifetime, amber under half, amber with ⚠ under a quarter, and red with ⚠ in the last minutes and once it has expired, when it shows how long ago.
 
@@ -30,8 +30,6 @@ The time left changes color as it runs out: plain over half its lifetime, amber 
 | compacted | the conversation was just compacted |
 | not cached | nothing was cached |
 | no requests | nothing sent yet this session |
-
-Press **Cache** to step the row: full, then compact (a shorter bar, the hit rate in its state color and the countdown, `›` for the pane, the advice line only when it asks for something), then just the numbers, then back. The step is kept between sessions. In the terminal a narrow window goes compact by itself; in the desktop app the row wraps instead.
 
 ## The pane
 

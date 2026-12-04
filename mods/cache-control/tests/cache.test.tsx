@@ -121,9 +121,8 @@ test('the band and the pane draw on the terminal and desktop', async ($, on) => 
       surface,
       props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 160, scroll: { offset: 0, bodyRows: 10 }, view: {} },
     })
-    expect(await band.find({ type: 'Text', text: /keep going/ })).toBeDefined()
-    expect(JSON.stringify(await band.drawn())).toMatch(/[ >]warm[ <]/)
-    expect(await band.find({ key: 'details' })).toBeDefined()
+    expect(JSON.stringify(await band.drawn())).not.toContain('keep going')
+    expect(await band.find({ key: 'open:cache' })).toBeDefined()
     await band.unmount()
 
     const pane = await $.ui.mount({
@@ -206,7 +205,7 @@ test('keep-warm starts and stops from the pane, for this session only', async ($
   // The row stays minimal: no buttons but Details.
   const band = await $.ui.mount({ plugin: 'cache-control', component: 'AbovePrompt', surface: 'desktop', props: BAND })
   expect(await band.find({ key: 'warm-start' })).toBeUndefined()
-  expect(await band.find({ key: 'details' })).toBeDefined()
+  expect(await band.find({ key: 'open:cache' })).toBeDefined()
   // The guard, a setting kept across sessions, is untouched.
   expect((await $.command.run(run('status'))).text).toContain('Confirm cold sends: yes')
   await band.unmount()
@@ -217,8 +216,8 @@ test('with nothing measured yet, the row waits instead of vanishing', async ($, 
   engine(on, [])
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const band = await $.ui.mount({ plugin: 'cache-control', component: 'AbovePrompt', surface: 'desktop', props: BAND })
-  expect(JSON.stringify(await band.drawn())).toContain('waiting for the next reply')
-  expect(await band.find({ key: 'details' })).toBeDefined()
+  expect(JSON.stringify(await band.drawn())).toContain('measuring')
+  expect(await band.find({ key: 'open:cache' })).toBeDefined()
   await band.unmount()
 })
 
@@ -242,8 +241,8 @@ test('what the session measured survives a reload of the plugin', async ($, on) 
   on('session.usage', () => ({ value: { startedAt: T0, context: { window: 1_000_000 }, rateLimits: [] } }))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const band = await $.ui.mount({ plugin: 'cache-control', component: 'AbovePrompt', surface: 'desktop', props: BAND })
-  expect(JSON.stringify(await band.drawn())).not.toContain('waiting for the next reply')
-  expect(await band.find({ type: 'Text', text: /keep going/ })).toBeDefined()
+  expect(JSON.stringify(await band.drawn())).not.toContain('measuring')
+  expect(JSON.stringify(await band.drawn())).toContain('%')
   await band.unmount()
 })
 
@@ -269,24 +268,17 @@ test('the cache lifetime is detected, or set by hand from the pane', async ($, o
   await pane.unmount()
 })
 
-test('a narrow terminal keeps one line; on desktop a press on Cache steps full, compact, numbers', async ($, on) => {
+test('the band is one light line; a narrow terminal drops the bar', async ($, on) => {
   engine(on, [big(T0 + 2 * 3_600_000 - 2 * 60_000)])
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  const narrow = { ...BAND, bodyColumns: 70 }
+  const narrow = { ...BAND, bodyColumns: 20 }
   const term = await $.ui.mount({ plugin: 'cache-control', component: 'AbovePrompt', surface: 'terminal', props: narrow })
-  expect(JSON.stringify(await term.drawn())).not.toContain('keep going')
+  expect(await term.find({ type: 'Text', text: /━/ })).toBeUndefined()
   await term.unmount()
-
   const band = await $.ui.mount({ plugin: 'cache-control', component: 'AbovePrompt', surface: 'desktop', props: narrow })
-  expect(JSON.stringify(await band.drawn())).toContain('keep going')
-  await band.press({ key: 'fold:cache' })
-  let drawn = JSON.stringify(await band.drawn())
+  const drawn = JSON.stringify(await band.drawn())
   expect(drawn).not.toContain('keep going')
   expect(drawn).not.toContain('wrote')
   expect(await band.find({ type: 'Svg' })).toBeDefined()
-  await band.press({ key: 'fold:cache' })
-  drawn = JSON.stringify(await band.drawn())
-  expect(await band.find({ type: 'Svg' })).toBeUndefined()
-  expect(drawn).toContain('%')
   await band.unmount()
 })

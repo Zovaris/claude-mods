@@ -41,7 +41,7 @@ import {
 import type { Account, CacheEnv, Ttl, View } from './cache'
 import { emptyTally, langOf, pickLang, STRINGS, tallyOf } from './i18n'
 import type { Lang, Tally, Weight } from './i18n'
-import { chip, slimBar, THEME_TONE, fitOf, isFold, nextFold } from './slim'
+import { chip, slimBar, THEME_TONE, hasRoom } from './slim'
 
 const PANE = 'cache-control'
 const KEEP = 300
@@ -63,8 +63,6 @@ const guard = atom({ plugin: 'cache-control', key: 'guard' } as const, true, { s
 const apiPrices = atom({ plugin: 'cache-control', key: 'apiPrices' } as const, true, { shape: 'api-prices-1' })
 let showApi = true
 /** The cache lifetime picked in the pane: auto (detected), or 1h / 5m by hand. */
-// How folded the band is (a press on its label steps it); kept between sessions.
-const fold = atom({ plugin: 'cache-control', key: 'fold' } as const, 'auto', { shape: 'fold-1' })
 const ttlChoice = atom({ plugin: 'cache-control', key: 'ttlChoice' } as const, 'auto', { shape: 'ttl-choice-1' })
 
 // Module values: rebuilt by session.start after a reload.
@@ -92,6 +90,11 @@ function weightOf(view: View): Weight {
 const weighs = (view: View) => {
   const w = weightOf(view)
   return w.kind === 'api' ? `~${w.cold}` : `~${w.times}× a warm send${w.cold ? ` (~${w.cold} API)` : ''}`
+}
+/** What a cold send would weigh, in a word: `~40×`, or `~$1.20` on the API. */
+const coldShort = (view: View) => {
+  const w = weightOf(view)
+  return w.kind === 'api' ? `~${w.cold}` : `~${w.times}×`
 }
 let isPinging = false
 let nextPingAt = 0
@@ -300,8 +303,6 @@ export const register: Register = (on, options) => {
       disableAll: await $.env.get('DISABLE_PROMPT_CACHING').catch(none),
     }
     await restore($).catch(() => undefined)
-    const storedFold = await $.store.get('fold').catch(() => undefined)
-    if (isFold(storedFold)) await update($, fold, () => storedFold)
     setting = await readSettingTtl($)
     const language = await $.settings.read({ key: 'language' }).catch(() => undefined)
     settingLang = langOf(typeof language === 'string' ? language : undefined)
@@ -455,29 +456,24 @@ export const register: Register = (on, options) => {
     return { text: 'Usage: /cache · /cache warm [2h] · /cache stop · /cache guard on|off · /cache prices on|off · /cache status' }
   })
 
+  // The band, kept light: Cache (a press opens the pane), a short bar of
+  // read / written / new, the hit rate in its state color and the countdown;
+  // a few words only when the cache asks for something. Rows wrap; a narrow
+  // terminal drops the bar.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (!showBand || e.props.hasSurvey) return next(e)
-    const { view, warm, now, ttl } = await snapshot($)
+    const { view, warm, now } = await snapshot($)
     const { Box, Text, Button } = $.ui.resolve(e)
-    const fit = fitOf(e.surface, e.props.bodyColumns, 120, await read($, fold))
-    const stepFold = () =>
-      void (async () => {
-        const v = nextFold(await read($, fold))
-        await update($, fold, () => v)
-        await $.store.set('fold', v)
-        $.ui.invalidate('ui.render')
-      })()
-    const details =
-      fit === 'mini' ? null : (
-        <Button key="details" plain dimColor label={fit === 'full' ? 'Details' : '›'} onPress={() => void $.ui.open({ id: PANE, title: 'Cache' })} />
-      )
+    const openCache = () => void $.ui.open({ id: PANE, title: 'Cache' })
+    const label = <Button key="open:cache" plain dimColor label="Cache" onPress={openCache} />
     if (view.kind === 'none' || !view.last) {
-      // Nothing measured yet in this session (a new one, or just resumed or
-      // compacted): say so instead of vanishing.
+      // Nothing measured yet in this session: say so instead of vanishing.
       return (
         <Box justifyContent="space-between" alignItems="center">
-          <Text dimColor>{fit === 'full' ? 'Cache  waiting for the next reply to measure it' : 'Cache  measuring…'}</Text>
-          {details}
+          <Box gap={1} alignItems="center">
+            {label}
+            <Text dimColor>measuring…</Text>
+          </Box>
         </Box>
       )
     }
@@ -487,81 +483,48 @@ export const register: Register = (on, options) => {
     const total = Math.max(1, promptTokens(last))
     const state = cacheState(view)
     const heat = heatOf(view)
-    const advice =
-      view.kind === 'warm'
-        ? view.miss
-          ? `missed: ${view.miss}`
-          : heat.isAlert
-            ? `cooling · a message in the next ${fmtClock(view.leftMs)} keeps it warm · cold it weighs ${weighs(view)}`
-            : `keep going · a cold send would weigh ${weighs(view)}`
-        : view.kind === 'soon'
-          ? `send something to renew it for free · once cold it weighs ${weighs(view)}`
-          : view.kind === 'cold'
-            ? `the next message resends ${fmtTokens(view.tokens)} uncached (${account === 'subscription' ? weighs(view) : `~${fmtUsd(view.cost?.cold)} vs ~${fmtUsd(view.cost?.warm)} warm`}) · /clear starts fresh for less`
-            : view.kind === 'compacted'
-              ? 'the next message starts from the summary'
-              : 'prompt under the model minimum, or caching off'
-
-    // A narrow column keeps one line, and the advice only when it asks for something.
-    const isUrgent = view.kind === 'cold' || view.kind === 'soon' || !!view.miss || heat.isAlert
-    const clock =
-      view.leftMs > 0 ? (
-        <Text key="clock">
-          {heat.isAlert && <Text color={heat.tone}>⚠ </Text>}
-          <Text color={heat.tone === 'muted' ? undefined : heat.tone} dimColor={heat.tone === 'muted'}>
-            {fmtClock(view.leftMs)}
-          </Text>
-          {fit === 'full' && <Text dimColor> of {ttl}</Text>}
-        </Text>
-      ) : (
-        view.kind === 'cold' && (
-          <Text key="clock" color="error">
-            {fit === 'full' ? `⚠ expired ${fmtAgo(view.coldForMs ?? 0)} ago` : '⚠ cold'}
-          </Text>
-        )
-      )
+    const note = view.miss
+      ? { text: 'missed', tone: 'error' }
+      : view.kind === 'cold'
+        ? { text: `cold · next send ${weighs(view)}`, tone: 'error' }
+        : view.kind === 'soon' || heat.isAlert
+          ? { text: 'send soon to keep it', tone: 'warning' }
+          : view.kind === 'compacted'
+            ? { text: 'compacted', tone: undefined }
+            : view.kind === 'uncached'
+              ? { text: 'not cached', tone: undefined }
+              : null
     return (
-      <Box flexDirection="column">
-        <Box justifyContent="space-between" alignItems="center">
-          <Box gap={1} alignItems="center" flexWrap="wrap">
-            <Button key="fold:cache" plain dimColor label="Cache" onPress={stepFold} />
-            {fit !== 'mini' &&
-              slimBar(
-                $,
-                e,
-                [
-                  { share: last.read / total, tone: 'success' },
-                  { share: last.write / total, tone: 'warning' },
-                  { share: last.fresh / total, tone: 'cool' },
-                ],
-                null,
-                { width: fit === 'full' ? 96 : 48, cells: fit === 'full' ? 10 : 6, key: 'bar:cache' },
-              )}
-            <Text color={fit === 'full' ? undefined : THEME_TONE[state.tone]}>{Math.round(hit * 100)}%</Text>
-            {fit === 'full' && chip($, e, state.label, state.tone)}
-            {clock}
-            {fit === 'full' && warm > now && chip($, e, `extended +${fmtAgo(armedFor || warm - now - view.leftMs)}`, 'cool')}
-            {fit === 'full' && (
-              <Text>
-                <Text dimColor>  read </Text>
-                <Text color="success">{fmtTokens(last.read)}</Text>
-                <Text dimColor> · wrote </Text>
-                <Text color="warning">{fmtTokens(last.write)}</Text>
-                <Text dimColor> · new </Text>
-                <Text color="suggestion">{fmtTokens(last.fresh)}</Text>
-              </Text>
+      <Box justifyContent="space-between" alignItems="center">
+        <Box gap={1} alignItems="center" flexWrap="wrap">
+          {label}
+          {hasRoom(e.surface, e.props.bodyColumns, 32) &&
+            slimBar(
+              $,
+              e,
+              [
+                { share: last.read / total, tone: 'success' },
+                { share: last.write / total, tone: 'warning' },
+                { share: last.fresh / total, tone: 'cool' },
+              ],
+              null,
+              { width: 120, cells: 12, key: 'bar:cache' },
             )}
-          </Box>
-          {details}
+          <Text color={THEME_TONE[state.tone]}>{Math.round(hit * 100)}%</Text>
+          {view.leftMs > 0 && (
+            <Text color={heat.tone === 'muted' ? undefined : heat.tone} dimColor={heat.tone === 'muted'}>
+              {fmtClock(view.leftMs)}
+            </Text>
+          )}
+          {warm > now && <Text color="suggestion">+warm</Text>}
+        {!note && <Text dimColor>· {state.label}</Text>}
+        {!note && view.kind === 'warm' && <Text dimColor>· cold send {coldShort(view)}</Text>}
+          {note && (
+            <Text color={note.tone} dimColor={!note.tone}>
+              {note.text}
+            </Text>
+          )}
         </Box>
-        {(fit === 'full' || (fit === 'compact' && isUrgent)) && (
-          <Text
-            dimColor={view.kind === 'warm' && !view.miss && !heat.isAlert}
-            color={view.kind === 'cold' || view.kind === 'soon' || view.miss ? 'error' : heat.isAlert ? 'warning' : undefined}
-          >
-            {advice}
-          </Text>
-        )}
       </Box>
     )
   })
