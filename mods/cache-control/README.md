@@ -31,7 +31,7 @@ The time left changes color as it runs out: plain over half its lifetime, amber 
 | not cached | nothing was cached |
 | no requests | nothing sent yet this session |
 
-On a narrow window the row keeps one line: a shorter bar, the hit rate in its state color and the countdown, with `›` for the pane; the advice line shows only when it asks for something (cooling, cold, a miss). Press **Cache** to fold the row to its numbers; press again to unfold. The fold is kept between sessions.
+Press **Cache** to step the row: full, then compact (a shorter bar, the hit rate in its state color and the countdown, `›` for the pane, the advice line only when it asks for something), then just the numbers, then back. The step is kept between sessions. In the terminal a narrow window goes compact by itself; in the desktop app the row wraps instead.
 
 ## The pane
 
