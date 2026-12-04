@@ -79,7 +79,7 @@ test('the pane shows connectors by name and toggles them, on every surface', asy
     expect(await ui.find({ type: 'Text', text: 'Slack' })).toBeDefined()
     await ui.press({ key: `srv:${G}` })
     expect((await ui.find({ type: 'Text', text: /connectors on/ }))?.text).toContain('0 of 2')
-    expect(await ui.find({ type: 'Text', text: 'Off on this computer' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'Off here' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: 'Off everywhere' })).toBeDefined()
     await ui.press({ key: 'all-on' })
     await ui.unmount()
