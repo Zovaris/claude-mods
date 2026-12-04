@@ -14,7 +14,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { DayMark, Window } from '../types'
-import { chip, fitOf, isFold, nextFold, slimBar, THEME_TONE } from './slim'
+import { chip, slimBar, THEME_TONE, hasRoom } from './slim'
 import { dayOf, fmtLeft, fmtPct, fmtWhen, hasReset, isWindow, labelOf, mergeReadings, paceOf, paceState, sortWindows, titleOf } from './usage'
 import type { Reading } from './usage'
 
@@ -22,8 +22,6 @@ const PANE = 'usage-bar'
 const windows = atom({ plugin: 'usage-bar', key: 'windows' } as const, [], { shape: 'windows-1' })
 const readAt = atom({ plugin: 'usage-bar', key: 'readAt' } as const, 0, { shape: 'read-1' })
 const marks = atom({ plugin: 'usage-bar', key: 'marks' } as const, {}, { shape: 'marks-1' })
-// How folded the band is (a press on its label steps it); kept between sessions.
-const fold = atom({ plugin: 'usage-bar', key: 'fold' } as const, 'auto', { shape: 'fold-1' })
 
 let ticker: { cancel: () => void } | undefined
 
@@ -90,8 +88,6 @@ export const register: Register = on => {
     const r = await next(e)
     const stored = await $.store.get('marks')
     if (stored && typeof stored === 'object') await update($, marks, () => stored as Record<string, DayMark>)
-    const storedFold = await $.store.get('fold')
-    if (isFold(storedFold)) await update($, fold, () => storedFold)
     await $.command
       .register({ name: 'limits', description: 'Plan usage limits: each window, its pace and a daily budget' })
       .catch(err => $.ui.log(`usage-bar: /limits not registered: ${String(err)}`, { to: 'debug' }))
@@ -131,45 +127,37 @@ export const register: Register = on => {
     return { text: 'Usage pane opened.' }
   })
 
-  // The band: per window, its label, a slim bar with the even-pace mark, the
-  // percentage, a state chip and the time to reset. A narrow column drops the
-  // chip and the words; a folded band (a press on a label) keeps the numbers.
+  // The band, kept light: per window its label (Details opens the pane), a
+  // short bar with the even-pace mark, the percentage in its pace color and
+  // the time to reset. Rows wrap; a narrow terminal drops the bars.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const now = await $.clock.now()
     const list = (await read($, windows)).filter(w => !hasReset(w, now))
     if (e.props.hasSurvey || list.length === 0) return next(e)
     const { Box, Text, Button } = $.ui.resolve(e)
-    const fit = fitOf(e.surface, e.props.bodyColumns, 40 * list.length + 12, await read($, fold))
-    const stepFold = () =>
-      void (async () => {
-        const v = nextFold(await read($, fold))
-        await update($, fold, () => v)
-        await $.store.set('fold', v)
-        $.ui.invalidate('ui.render')
-      })()
+    const withBar = hasRoom(e.surface, e.props.bodyColumns, 24 * list.length)
     return (
       <Box justifyContent="space-between" alignItems="center">
-        <Box gap={fit === 'full' ? 4 : 2} alignItems="center" flexWrap="wrap">
+        <Box gap={3} alignItems="center" flexWrap="wrap">
           {list.map(w => {
             const p = paceOf(w, now)
             const state = paceState(p)
             return (
               <Box key={`w:${w.kind}`} gap={1} alignItems="center">
-                <Button key={`fold:${w.kind}`} plain dimColor label={labelOf(w.kind)} onPress={stepFold} />
-                {fit !== 'mini' &&
+                <Button key={`open:${w.kind}`} plain dimColor label={labelOf(w.kind)} onPress={() => void openPane($)} />
+                {withBar &&
                   slimBar($, e, [{ share: p.used / 100, tone: state.tone }], p.expected === null ? null : p.expected / 100, {
-                    width: fit === 'full' ? 96 : 48,
-                    cells: fit === 'full' ? 10 : 6,
+                    width: 120,
+                    cells: 12,
                     key: `bar:${w.kind}`,
                   })}
-                <Text color={fit === 'full' ? undefined : THEME_TONE[state.tone]}>{fmtPct(p.used)}</Text>
-                {fit === 'full' && chip($, e, state.label, state.tone)}
-                {fit !== 'mini' && p.leftMs !== null && <Text dimColor>{fmtLeft(p.leftMs)}</Text>}
+                <Text color={THEME_TONE[state.tone]}>{fmtPct(p.used)}</Text>
+                {p.leftMs !== null && <Text dimColor>{fmtLeft(p.leftMs)}</Text>}
+              <Text dimColor>· {state.label}</Text>
               </Box>
             )
           })}
         </Box>
-        {fit !== 'mini' && <Button key="details" plain dimColor label={fit === 'full' ? 'Details' : '›'} onPress={() => void openPane($)} />}
       </Box>
     )
   })
