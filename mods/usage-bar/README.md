@@ -16,7 +16,7 @@ Or from `/mods`, if you have [mod-manager](../../mods/mod-manager). It loads in 
 
 ## The row above the prompt
 
-Each window your plan reports: `5h`, `Week`, and a model's own week when your plan has one. Each has a slim bar with a mark where an even pace would be now, its percentage, a state, and the time to its reset.
+Each window your plan reports: `5h`, `Week`, and a model's own week when your plan has one, kept light: a short bar with a mark where an even pace would be now, the percentage in the color of its state, the time to its reset and the state in a dim word. Press a label to open the pane. Rows wrap on a narrow window; a narrow terminal drops the bars. The states, which color the percentage and are named in the pane:
 
 | State | When |
 | --- | --- |
@@ -26,8 +26,6 @@ Each window your plan reports: `5h`, `Week`, and a model's own week when your pl
 | well over pace | more than 15 points above |
 | nearly full | 90% or more |
 | limit reached | 100% |
-
-Press a window's label (**5h**, **Week**) to step the row: full, then compact (a shorter bar, the percentage in its pace color and the time to reset, `›` for the pane), then just labels and percentages, then back. The step is kept between sessions. In the terminal a narrow window goes compact by itself; in the desktop app the row wraps instead.
 
 ## The pane
 

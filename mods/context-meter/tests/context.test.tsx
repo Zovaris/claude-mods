@@ -85,8 +85,7 @@ test('the band and the pane draw on the terminal and desktop', async ($, on) => 
       props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 120, scroll: { offset: 0, bodyRows: 10 }, view: {} },
     })
     const drawn = JSON.stringify(await band.drawn())
-    expect(drawn).toContain('400k of 1M')
-    expect(drawn).toContain('compacts at 83%')
+    expect(drawn).toContain('400k/1M')
     await band.unmount()
 
     const pane = await $.ui.mount({
@@ -154,7 +153,7 @@ test('a compaction updates the meter even when session.compact never reaches the
   await $.command.run(cmd(''))
   const props = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 120, scroll: { offset: 0, bodyRows: 10 }, view: {} }
   let band = await $.ui.mount({ plugin: 'context-meter', component: 'AbovePrompt', surface: 'desktop', props })
-  expect(JSON.stringify(await band.drawn())).toContain('734k of 1M')
+  expect(JSON.stringify(await band.drawn())).toContain('734k/1M')
   await band.unmount()
 
   // /compact ran, but another plugin answered session.compact first: only the row arrives.
@@ -167,7 +166,7 @@ test('a compaction updates the meter even when session.compact never reaches the
   } as never)
   await clock.advance(1000)
   band = await $.ui.mount({ plugin: 'context-meter', component: 'AbovePrompt', surface: 'desktop', props })
-  expect(JSON.stringify(await band.drawn())).toContain('99.8k of 1M')
+  expect(JSON.stringify(await band.drawn())).toContain('99.8k/1M')
   await band.unmount()
 })
 
@@ -204,7 +203,7 @@ test('the band shows the measured total and percent of the last response', async
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.command.run(cmd(''))
   const drawn = await drawnBand($)
-  expect(drawn).toContain('450k of 1M')
+  expect(drawn).toContain('450k/1M')
   expect(drawn).toContain('45%')
   expect(drawn).not.toContain('400k of')
 })
@@ -215,7 +214,7 @@ test('a session.measure with context changed refreshes the meter, other changes 
   on('session.measure', (_, e) => ({ changed: e.changed }) as never)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.command.run(cmd(''))
-  expect(await drawnBand($)).toContain('400k of 1M')
+  expect(await drawnBand($)).toContain('400k/1M')
   const before = used.calls ?? 0
 
   used.tokens = 520_000
@@ -225,7 +224,7 @@ test('a session.measure with context changed refreshes the meter, other changes 
 
   await $.session.measure({ context: { tokens: 520_000, window: 1_000_000 }, rateLimits: [], changed: ['context'] } as never)
   await clock.advance(100)
-  expect(await drawnBand($)).toContain('520k of 1M')
+  expect(await drawnBand($)).toContain('520k/1M')
 })
 
 test('turn.step refreshes while tools run, at most once every two seconds', async ($, on) => {
@@ -251,23 +250,34 @@ test('turn.step refreshes while tools run, at most once every two seconds', asyn
   expect(used.calls).toBe(before + 2)
 })
 
-test('a narrow terminal keeps the numbers short; on desktop a press on Context steps full, compact, numbers', async ($, on) => {
+test('the band is one light line, and a press on Context opens the pane', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.command.run({ command: 'context-meter', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } })
-  const narrow = { ...props, bodyColumns: 60 }
-  const term = await $.ui.mount({ plugin: 'context-meter', component: 'AbovePrompt', surface: 'terminal', props: narrow })
-  expect(JSON.stringify(await term.drawn())).toContain('400k/1M')
+  const term = await $.ui.mount({ plugin: 'context-meter', component: 'AbovePrompt', surface: 'terminal', props: { ...props, bodyColumns: 20 } })
+  expect(await term.find({ type: 'Text', text: /┃/ })).toBeUndefined()
   await term.unmount()
-
-  const band = await $.ui.mount({ plugin: 'context-meter', component: 'AbovePrompt', surface: 'desktop', props: narrow })
-  expect(JSON.stringify(await band.drawn())).toContain('compacts at')
-  await band.press({ key: 'fold:ctx' })
-  let drawn = JSON.stringify(await band.drawn())
+  const band = await $.ui.mount({ plugin: 'context-meter', component: 'AbovePrompt', surface: 'desktop', props: { ...props, bodyColumns: 20 } })
+  const drawn = JSON.stringify(await band.drawn())
   expect(drawn).toContain('400k/1M')
-  await band.press({ key: 'fold:ctx' })
-  drawn = JSON.stringify(await band.drawn())
-  expect(drawn).not.toContain('400k/1M')
-  expect(await band.find({ type: 'Svg' })).toBeUndefined()
+  expect(drawn).not.toContain('compacts at')
+  expect(await band.find({ type: 'Svg' })).toBeDefined()
+  await band.press({ key: 'open:ctx' })
   await band.unmount()
+})
+
+test('the band shows the tokens per second of the last response', async ($, on) => {
+  const used: Used = { total: 400_000, tokens: 400_000 }
+  const clock = engine(on, used)
+  on('turn.step', async function* (_, e) {
+    yield { kind: 'text', index: 0, text: 'hi', ref: 1 } as never
+    await clock.advance(2000)
+    return { turnId: e.turnId, index: e.index, answer: 'hi', toolUses: [], usage: { output_tokens: 160, input_tokens: 1 } } as never
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.command.run(cmd(''))
+  const stream = $.turn.step({ turnId: 't1', index: 0, model: 'm' } as never) as unknown as AsyncIterable<unknown>
+  for await (const _ of stream);
+  await clock.advance(100)
+  expect(await drawnBand($)).toContain('80 tok/s')
 })

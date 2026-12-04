@@ -200,30 +200,24 @@ test('a session that reports nothing drops a reading whose reset passed, and pru
   expect(kept['reading:old']).toBeUndefined()
 })
 
-test('a narrow terminal goes compact; on desktop a press on a label steps full, compact, numbers', async ($, on) => {
+test('the band is light: label, bar, percent, time; a narrow terminal drops the bars; a label opens the pane', async ($, on) => {
   engine(on, [
     { kind: 'five_hour', percentUsed: 34, resetsAt: new Date(NOW + 2 * 3_600_000).toISOString() },
     { kind: 'seven_day', percentUsed: 40, resetsAt: new Date(NOW + 5 * 86_400_000).toISOString() },
   ])
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.command.run({ command: 'limits', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } })
-  const narrow = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 60, scroll: { offset: 0, bodyRows: 10 }, view: {} }
+  const narrow = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 30, scroll: { offset: 0, bodyRows: 10 }, view: {} }
   const term = await $.ui.mount({ plugin: 'usage-bar', component: 'AbovePrompt', surface: 'terminal', props: narrow })
-  expect(JSON.stringify(await term.drawn())).not.toContain('under pace')
+  expect(await term.find({ type: 'Text', text: /┃/ })).toBeUndefined()
+  expect(JSON.stringify(await term.drawn())).toContain('34%')
   await term.unmount()
 
   const band = await $.ui.mount({ plugin: 'usage-bar', component: 'AbovePrompt', surface: 'desktop', props: narrow })
-  expect(JSON.stringify(await band.drawn())).toContain('under pace')
-  await band.press({ key: 'fold:five_hour' })
-  let drawn = JSON.stringify(await band.drawn())
-  expect(drawn).not.toContain('under pace')
-  expect(await band.find({ type: 'Svg' })).toBeDefined()
-  await band.press({ key: 'fold:five_hour' })
-  drawn = JSON.stringify(await band.drawn())
-  expect(drawn).toContain('34%')
-  expect(await band.find({ type: 'Svg' })).toBeUndefined()
+  const drawn = JSON.stringify(await band.drawn())
+  expect(drawn).toContain('2h 00m')
   expect(await band.find({ key: 'details' })).toBeUndefined()
-  await band.press({ key: 'fold:seven_day' })
-  expect(JSON.stringify(await band.drawn())).toContain('under pace')
+  expect(await band.find({ type: 'Svg' })).toBeDefined()
+  await band.press({ key: 'open:five_hour' })
   await band.unmount()
 })

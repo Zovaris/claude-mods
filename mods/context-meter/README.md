@@ -16,11 +16,11 @@ Or from `/mods`, if you have [mod-manager](../../mods/mod-manager). It loads in 
 
 ## The row above the prompt
 
-A slim bar split by what fills the window (system prompt, tools, MCP tools, memory files, skills, agents, messages), the share used, a state (**roomy**, **filling**, **getting full**, **compacts soon**, **compacting next**), and a mark where compaction kicks in: your threshold, or Claude Code's own.
+Kept light: a short bar split by what fills the window (system prompt, tools, MCP tools, memory files, skills, agents, messages) with a mark where compaction kicks in (your threshold, or Claude Code's own), the share used in the color of its state (**roomy**, **filling**, **getting full**, **compacts soon**, **compacting next**), `used/window`, the state in a dim word, and the speed of the last response in tokens per second (timed from its first streamed piece).
 
 The total and the percentage are the tokens and window of the last API response, so they match what the model was sent; until one is measured they fall back to the local estimate. The categories always come from the estimate. The row refreshes when a response moves the figure, while tools run (at most every two seconds) and at the end of each turn. The mark is rescaled into the window shown.
 
-Press **Context** to step the row: full, then compact (a shorter bar, the percentage in its state color and `used/window`, `›` for the pane), then just the number, then back. The step is kept between sessions. In the terminal a narrow window goes compact by itself; in the desktop app the row wraps instead.
+Press **Context** to open the pane. A narrow terminal drops the bar.
 
 ## The pane
 

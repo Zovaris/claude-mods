@@ -214,15 +214,15 @@ test('no ping goes out while a turn is running, and none after keep-warm is off'
   expect(calls).toBe(0)
 })
 
-test('a keep-warm extension that ran out leaves the row without the extended chip', async ($, on) => {
+test('a keep-warm extension that ran out leaves the row without the +warm mark', async ($, on) => {
   on('model.fork', () => ({ value: { isAnswered: true, usage: usage(200_000, 0) } }) as never)
   const clock = base(on, T0 + 1000, [big(T0)], true, PLAN)
   await start($)
   await $.command.run(run('warm 1h'))
   const band = await $.ui.mount({ plugin: 'cache-control', component: 'AbovePrompt', surface: 'desktop', props: BAND })
-  expect(JSON.stringify(await band.drawn())).toContain('extended')
+  expect(JSON.stringify(await band.drawn())).toContain('+warm')
   await $.command.run(run('stop'))
-  expect(JSON.stringify(await band.drawn())).not.toContain('extended')
+  expect(JSON.stringify(await band.drawn())).not.toContain('+warm')
   await band.unmount()
   void clock
 })
