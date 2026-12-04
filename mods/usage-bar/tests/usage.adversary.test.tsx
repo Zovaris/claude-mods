@@ -120,7 +120,7 @@ const BAND = {
   plugin: 'usage-bar',
   component: 'AbovePrompt',
   surface: 'desktop',
-  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 120, scroll: { offset: 0, bodyRows: 10 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 160, scroll: { offset: 0, bodyRows: 10 }, view: {} },
 } as const
 
 const sharedStore = (on: On, kept: Record<string, unknown>, sid: string | undefined) => {
